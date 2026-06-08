@@ -1,0 +1,120 @@
+datasource db {
+  provider = "sqlite"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  type      String   @default("AIRLINE") // AIRLINE, AIRPORT
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  users     User[]
+  flights   Flight[]
+  airports  Airport[]
+  incidents Incident[]
+}
+
+model User {
+  id             String       @id @default(cuid())
+  email          String       @unique
+  externalId     String?      @unique // ID from Clerk/Supabase
+  name           String?
+  role           String       @default("VIEWER") // ADMIN, AIRLINE_OPS, AIRPORT_OPS, VIEWER
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+model Airport {
+  id             String        @id @default(cuid())
+  code           String        @unique // IATA code
+  name           String
+  city           String
+  country        String
+  timezone       String
+  organizationId String?       // Link to organization if this airport is managed by one
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+  departures     Flight[]      @relation("OriginAirport")
+  arrivals       Flight[]      @relation("DestinationAirport")
+  incidents      Incident[]
+}
+
+model Flight {
+  id             String       @id @default(cuid())
+  flightNumber   String
+  organizationId String       // Airline
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  originId       String
+  origin         Airport      @relation("OriginAirport", fields: [originId], references: [id])
+  destinationId  String
+  destination    Airport      @relation("DestinationAirport", fields: [destinationId], references: [id])
+  scheduledDeparture DateTime
+  scheduledArrival   DateTime
+  actualDeparture    DateTime?
+  actualArrival      DateTime?
+  status         String       // SCHEDULED, DEPARTED, ARRIVED, CANCELLED, DELAYED
+  baggage        Baggage[]
+  predictions    AIPrediction[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+model Baggage {
+  id             String         @id @default(cuid())
+  tagNumber      String         @unique // RFID/Barcode tag
+  flightId       String
+  flight         Flight         @relation(fields: [flightId], references: [id])
+  passengerName  String
+  passengerEmail String?
+  status         String         @default("CHECKED_IN")
+  weight         Float?
+  color          String?
+  type           String?        // Suitcase, Backpack, etc.
+  events         TrackingEvent[]
+  incidents      Incident[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+}
+
+model TrackingEvent {
+  id        String        @id @default(cuid())
+  baggageId String
+  baggage   Baggage       @relation(fields: [baggageId], references: [id])
+  location  String        // Terminal, Gate, Belt, Truck
+  status    String        
+  timestamp DateTime      @default(now())
+  notes     String?
+}
+
+model Incident {
+  id             String       @id @default(cuid())
+  baggageId      String
+  baggage        Baggage      @relation(fields: [baggageId], references: [id])
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  airportId      String?
+  airport        Airport?     @relation(fields: [airportId], references: [id])
+  type           String         
+  status         String       @default("OPEN") 
+  description    String
+  reportedAt     DateTime     @default(now())
+  resolvedAt     DateTime?
+  updatedAt      DateTime     @updatedAt
+}
+
+model AIPrediction {
+  id             String   @id @default(cuid())
+  flightId       String
+  flight         Flight   @relation(fields: [flightId], references: [id])
+  predictionType String   // DELAY_PROBABILITY, CONGESTION_ALERT, etc.
+  probability    Float?
+  insight        String
+  severity       String   // LOW, MEDIUM, HIGH, CRITICAL
+  timestamp      DateTime @default(now())
+}
